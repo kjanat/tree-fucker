@@ -29,11 +29,8 @@ include       = [
 [package.metadata.docs.rs]
 all-features = true
 
-[workspace]
-[workspace.lints]
-clippy  = {}
-rust    = {}
-rustdoc = { all = "deny" }
+[features]
+tokio = ["dep:tokio"]
 
 [[example]]
 name              = "tree"
@@ -104,8 +101,11 @@ windows-sys = { version = "0.61.2", features = [
   "Win32_UI_Shell"
 ] }
 
-[features]
-tokio = ["dep:tokio"]
-
 [lints]
 workspace = true
+
+[workspace]
+[workspace.lints]
+clippy  = {}
+rust    = {}
+rustdoc = { all = "deny" }
