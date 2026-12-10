@@ -5,7 +5,7 @@
     "main": {
       "versionScope": "one-for-stream",
       "packages": ["pkg:cargo/tree-fucker"],
-      "promote": {
+      "release": {
         "publishWhen": "version-commit-pushed",
         "workflow": {
           "file": "release.yml",
