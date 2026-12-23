@@ -64,6 +64,7 @@ futures-channel = "0.3.34"
 futures-core    = "0.3.34"
 futures-util    = "0.3.34"
 imbl            = "7.0.2"
+notify          = { version = "9.0.0", optional = true }
 
 [dependencies.tokio]
 version  = "1.54.1"
@@ -105,7 +106,8 @@ windows-sys = { version = "0.61.2", features = [
 ] }
 
 [features]
-tokio = ["dep:tokio"]
+notify = ["dep:notify"]
+tokio  = ["dep:tokio"]
 
 [lints]
 workspace = true

@@ -3,8 +3,8 @@
 //!
 //! It lists directories through a [`StdSession`] over a [`PlatformSource`]. On
 //! Unix a listing holds a directory descriptor, opens with `O_NOFOLLOW`, and
-//! can retain the descriptor as a [`DirectoryAnchor`]. The adapter offers no
-//! watcher.
+//! can retain the descriptor as a [`DirectoryAnchor`]. The optional `notify`
+//! feature supplies native watcher hints for live trees.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -23,14 +23,19 @@ use crate::fs::{
 use crate::ids::WatchId;
 use crate::path::{CaseSensitivity, RelativePath};
 
+#[cfg(feature = "notify")]
+mod native;
+
 /// `StdFileSystem` adapts the operating system's filesystem to [`FileSystem`].
 ///
-/// It resolves storage domains with a [`DomainProbe`]. It reports
-/// [`WatcherKind::None`] and answers [`FileSystem::watch`] with
-/// [`FsError::Unsupported`].
+/// It resolves storage domains with a [`DomainProbe`]. By default it reports
+/// [`WatcherKind::None`]. Enable the `notify` feature and call
+/// `with_native_watcher()` to opt into native hints.
 pub struct StdFileSystem {
     case: CaseSensitivity,
     probe: Arc<dyn DomainProbe>,
+    #[cfg(feature = "notify")]
+    watches: Option<native::Watches>,
 }
 
 fn platform_probe() -> Arc<dyn DomainProbe> {
@@ -92,26 +97,39 @@ impl StdFileSystem {
     /// Paths are case-insensitive on Windows and macOS and case-sensitive
     /// elsewhere.
     pub fn new() -> StdFileSystem {
-        StdFileSystem {
-            case: if cfg!(any(windows, target_os = "macos")) {
-                CaseSensitivity::Insensitive
-            } else {
-                CaseSensitivity::Sensitive
-            },
-            probe: platform_probe(),
-        }
+        Self::with_case(if cfg!(any(windows, target_os = "macos")) {
+            CaseSensitivity::Insensitive
+        } else {
+            CaseSensitivity::Sensitive
+        })
     }
 
     /// `with_case` creates an adapter with `case` and the platform domain
     /// probe.
     pub fn with_case(case: CaseSensitivity) -> StdFileSystem {
-        StdFileSystem { case, probe: platform_probe() }
+        Self::with_probe(case, platform_probe())
     }
 
     /// `with_probe` creates an adapter with `case` and a caller-supplied domain
     /// probe.
     pub fn with_probe(case: CaseSensitivity, probe: Arc<dyn DomainProbe>) -> StdFileSystem {
-        StdFileSystem { case, probe }
+        StdFileSystem {
+            case,
+            probe,
+            #[cfg(feature = "notify")]
+            watches: None,
+        }
+    }
+
+    /// Enable native change hints for live trees. The first registration
+    /// starts a backend shared by the tree's watches. On platforms where
+    /// `notify` only supports polling, the adapter keeps reconciliation alone.
+    /// One-shot scans never start a watcher.
+    #[cfg(feature = "notify")]
+    #[must_use]
+    pub fn with_native_watcher(mut self) -> Self {
+        self.watches = native::Watches::new();
+        self
     }
 }
 
@@ -237,6 +255,10 @@ fn identity_of(_metadata: &std::fs::Metadata) -> Option<FileIdentity> {
 
 impl FileSystem for StdFileSystem {
     fn capabilities(&self) -> FsCapabilities {
+        #[cfg(feature = "notify")]
+        if let Some(watches) = &self.watches {
+            return FsCapabilities { case: self.case, watcher: watches.kind };
+        }
         FsCapabilities { case: self.case, watcher: WatcherKind::None }
     }
 
@@ -330,10 +352,19 @@ impl FileSystem for StdFileSystem {
         _recursive: bool,
         _sink: Arc<dyn WatcherSink>,
     ) -> Result<WatchId, FsError> {
+        #[cfg(feature = "notify")]
+        if let Some(watches) = &self.watches {
+            return watches.watch(_root, _path, _recursive, _sink);
+        }
         Err(FsError::Unsupported("StdFileSystem has no watcher".into()))
     }
 
-    fn unwatch(&self, _watch: WatchId) {}
+    fn unwatch(&self, _watch: WatchId) {
+        #[cfg(feature = "notify")]
+        if let Some(watches) = &self.watches {
+            watches.unwatch(_watch);
+        }
+    }
 }
 
 const STD_CHUNK: usize = 1024;
