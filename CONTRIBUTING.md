@@ -25,7 +25,7 @@ cargo test --all-features --no-fail-fast
 cargo doc --no-deps --all-features
 ```
 
-Use `dprint check` for the repository's other formatted files. The workflows in [`.github/workflows`](.github/workflows) define the native and cross-platform matrix, privileged coordination acceptance, and site build. A local Linux pass verifies Linux only. The other supported operating systems need native verification.
+Use `kprint check --config .dprint.jsonc` for the repository's other formatted files. The workflows in [`.github/workflows`](.github/workflows) define the native and cross-platform matrix, privileged coordination acceptance, and site build. A local Linux pass verifies Linux only. The other supported operating systems need native verification.
 
 ## Package verification
 
