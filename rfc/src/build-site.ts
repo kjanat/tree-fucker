@@ -9,7 +9,7 @@ const abs = (specifier: string, fromRoot?: boolean): string => Bun.fileURLToPath
 const siteDir = abs('./_site/', true);
 const staticDir = abs('./static/', true);
 const rfcText = abs('./tree-fucker.txt', true);
-const dprintConfig = abs('./.dprint.json', true);
+const kprintConfig = abs('./.dprint.json', true);
 const apiSource = abs('../target/doc/', true);
 const apiCrate = 'tree_fucker';
 
@@ -17,7 +17,7 @@ await Bun.$`rm -rf ${siteDir}`;
 await Bun.$`cp -R ${staticDir} ${siteDir}`;
 await Bun.write(`${siteDir}tree-fucker.txt`, Bun.file(rfcText));
 
-await Bun.$`cat < ${new Response(html)} | dprint fmt -c=${dprintConfig} --stdin index.html > ${Bun.file(`${siteDir}index.html`)}`;
+await Bun.$`cat < ${new Response(html)} | kprint fmt -c=${kprintConfig} --stdin index.html > ${Bun.file(`${siteDir}index.html`)}`;
 
 await Bun.$`bunx --bun svg-to-ico generate ${siteDir}favicon.svg --out-dir ${siteDir} --quiet`;
 

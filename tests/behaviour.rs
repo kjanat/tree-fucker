@@ -66,7 +66,7 @@ fn per_directory_watcher_registers_before_each_first_listing() {
     }
     fs.create_file("c/late", 1);
     h.run_until_idle();
-    assert!(h.paths().contains(&"c/late".to_string()));
+    assert!(h.paths().iter().any(|path| path == "c/late"));
     let t = h.command(Command::Unload(path("a")));
     assert_eq!(h.result(t), Some(Ok(())));
     h.complete_releases();
@@ -93,7 +93,7 @@ fn reconcile_only_degrades_watcher_health_and_continues() {
     assert_eq!(h.paths().len(), 7);
     fs.add_silently("late", EntryKind::File);
     h.run_round();
-    assert!(h.paths().contains(&"late".to_string()));
+    assert!(h.paths().iter().any(|path| path == "late"));
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn watcher_failure_restarts_with_new_coverage_generation() {
     assert_eq!(fs.watch_count(), 1);
     fs.create_file("after", 1);
     h.run_until_idle();
-    assert!(h.paths().contains(&"after".to_string()));
+    assert!(h.paths().iter().any(|path| path == "after"));
 }
 
 struct DepthByMarker {
@@ -167,13 +167,13 @@ fn derived_context_change_reevaluates_descendants() {
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
     assert_eq!(h.entry("a/b").and_then(|e| e.load_state()), Some(LoadState::Unloaded));
-    assert!(!h.paths().contains(&"a/b/f1".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "a/b/f1"));
     fs.remove_silently("a/.stop");
     let t = h.command(Command::Refresh(vec![path("a")]));
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
     assert_eq!(h.entry("a/b").and_then(|e| e.load_state()), Some(LoadState::Loaded));
-    assert!(h.paths().contains(&"a/b/f1".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/b/f1"));
 }
 
 #[test]
@@ -234,7 +234,7 @@ fn policy_invalidation_loads_newly_selected_directories() {
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
     assert_eq!(h.entry("a/b").and_then(|e| e.load_state()), Some(LoadState::Loaded));
-    assert!(h.paths().contains(&"a/b/f1".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/b/f1"));
 }
 
 #[test]
@@ -254,7 +254,7 @@ fn priority_set_larger_than_batch_does_not_starve_baseline() {
     fs.add_silently("zz/found", EntryKind::File);
     h.run_round();
     h.run_until_idle();
-    assert!(h.paths().contains(&"zz/found".to_string()));
+    assert!(h.paths().iter().any(|path| path == "zz/found"));
     assert_eq!(h.health().reconciliation.last_round, Some(RoundResult::Successful));
     assert!(fs.count_ops(FakeOp::ReadDir, "p00") >= 1);
 }
@@ -274,7 +274,7 @@ fn pre_barrier_listing_does_not_satisfy_refresh() {
     assert_eq!(h.result(t), None);
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
-    assert!(h.paths().contains(&"c/second".to_string()));
+    assert!(h.paths().iter().any(|path| path == "c/second"));
 }
 
 #[test]
@@ -419,7 +419,7 @@ fn case_colliding_children_keep_the_directory_converging() {
     let t = h.command(Command::Refresh(vec![path("src")]));
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
-    assert!(h.paths().contains(&"src/main.rs".to_string()));
+    assert!(h.paths().iter().any(|path| path == "src/main.rs"));
     h.run_round();
     assert_eq!(h.health().reconciliation.last_round, Some(RoundResult::Successful));
     assert!(h.health().reconciliation.degraded_paths.is_empty());
@@ -513,7 +513,7 @@ fn a_repeated_name_with_two_kinds_keeps_the_directory() {
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
     assert_eq!(h.entry("a/b").map(|e| e.kind()), Some(EntryKind::Directory));
-    assert!(h.paths().contains(&"a/b/f1".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/b/f1"));
 }
 
 #[test]
@@ -637,11 +637,11 @@ fn a_delete_then_rename_on_the_server_converges_from_enumeration() {
     let old_target = h.entry("target").expect("target").id;
     fs.remove_silently("target");
     h.run_round();
-    assert!(!h.paths().contains(&"target".to_string()), "the intermediate state without the target is observed");
+    assert!(!h.paths().iter().any(|path| path == "target"), "the intermediate state without the target is observed");
     fs.rename("root.txt", "target");
     h.run_round();
-    assert!(h.paths().contains(&"target".to_string()));
-    assert!(!h.paths().contains(&"root.txt".to_string()));
+    assert!(h.paths().iter().any(|path| path == "target"));
+    assert!(!h.paths().iter().any(|path| path == "root.txt"));
     let renamed = h.entry("target").expect("renamed target");
     assert_ne!(renamed.id, old_target, "the deleted target never resurrects");
     assert_eq!(renamed.identity, fs.metadata(fs.root(), &path("target")).expect("metadata").identity);
@@ -697,7 +697,7 @@ fn initial_scan_degraded_then_recovers_to_complete() {
     assert!(matches!(h.health().initial_scan, InitialScanState::Complete { .. }));
     let t = h.command(Command::InitialScanComplete);
     assert_eq!(h.result(t), Some(Ok(())));
-    assert!(h.paths().contains(&"a/b/f1".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/b/f1"));
 }
 
 #[test]
@@ -721,12 +721,12 @@ fn removal_during_in_flight_listing_never_resurrects() {
     let parent_job = h.pending_job_for("a").expect("parent listing in flight");
     fs.remove_silently("a");
     h.complete_job(parent_job.id);
-    assert!(!h.paths().contains(&"a".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "a"));
     assert!(h.cancelled().contains(&child_job.id));
     let _ = h.complete_job(child_job.id);
     h.run_until_idle();
-    assert!(!h.paths().contains(&"a/b".to_string()));
-    assert!(!h.paths().contains(&"a".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "a/b"));
+    assert!(!h.paths().iter().any(|path| path == "a"));
 }
 
 #[test]
@@ -744,13 +744,13 @@ fn malformed_listing_fails_the_refresh_and_keeps_the_previous_children() {
         "RFC 13.1: a listing rejected for an unrepresentable child name is a core-generated outcome, not a \
          filesystem error"
     );
-    assert!(h.paths().contains(&"a/f2".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/f2"));
     assert_eq!(fs.count_ops(FakeOp::ReadDir, "a"), 2);
     fs.clear_injected_children();
     let t = h.command(Command::Refresh(vec![path("a")]));
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
-    assert!(!h.paths().contains(&"a/f2".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "a/f2"));
 }
 
 #[test]
@@ -796,7 +796,7 @@ fn a_removed_degraded_initial_scan_path_lets_the_scan_complete() {
     let t = h.command(Command::Refresh(vec![path("")]));
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
-    assert!(!h.paths().contains(&"a".to_string()), "{:?}", h.paths());
+    assert!(!h.paths().iter().any(|path| path == "a"), "{:?}", h.paths());
     assert!(matches!(h.health().initial_scan, InitialScanState::Complete { .. }), "{:?}", h.health().initial_scan);
     let t = h.command(Command::InitialScanComplete);
     h.run_until_idle();
@@ -846,7 +846,7 @@ fn an_accepted_refresh_listing_resolves_a_degraded_initial_scan_obligation() {
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
     assert_eq!(h.entry("a").and_then(|e| e.load_state()), Some(LoadState::Loaded));
-    assert!(h.paths().contains(&"a/f".to_string()), "{:?}", h.paths());
+    assert!(h.paths().iter().any(|path| path == "a/f"), "{:?}", h.paths());
     assert!(matches!(h.health().initial_scan, InitialScanState::Complete { .. }), "{:?}", h.health().initial_scan);
     let t = h.command(Command::InitialScanComplete);
     h.run_until_idle();
@@ -969,7 +969,7 @@ fn a_standalone_registration_landing_after_its_directory_vanishes_releases_the_w
     let t = h.command(Command::Refresh(vec![path("")]));
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
-    assert!(!h.paths().contains(&"c".to_string()), "{:?}", h.paths());
+    assert!(!h.paths().iter().any(|path| path == "c"), "{:?}", h.paths());
     let before = fs.watch_count();
     let released = h.unwatched().len();
     h.complete_registration(request, &watch_path, recursive);

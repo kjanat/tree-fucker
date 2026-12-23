@@ -111,7 +111,7 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ fromJSON(steps.credentials.outputs.values)['crates-io'] }}
         run: cargo publish --no-verify --locked
-      - uses: actions/attest-build-provenance@v3
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-path: source/target/package/*.crate
       - name: Verify the registry checksum

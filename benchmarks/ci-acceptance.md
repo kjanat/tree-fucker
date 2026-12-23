@@ -46,4 +46,4 @@ The synchronized collector passes a private `--sample-barrier` directory to the 
 bash benchmarks/trace_coordination.sh "$binary" shared target/benchmarks/syscalls-shared.log
 ```
 
-The Unix script checks both trace counts and the benchmark's verified result row. Windows builds the repository-owned ETW collector with .NET 10, then runs it as shown in the workflow. Trace sessions stop on completion or failure. Latency measurements come from untraced, unsampled runs.
+The Unix script checks both trace counts and the benchmark's verified result row. Windows builds the repository-owned ETW collector with .NET 11, then runs it as shown in the workflow. Trace sessions stop on completion or failure. Latency measurements come from untraced, unsampled runs.

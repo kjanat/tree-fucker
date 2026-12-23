@@ -63,11 +63,11 @@ fn policy_revision_bump_stales_the_in_flight_listing_which_is_listed_again() {
     policy.bump_revision();
     h.complete_job(job.id);
     assert_eq!(h.stats().stale_results, 1);
-    assert!(!h.paths().contains(&"c/late".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "c/late"));
     assert_eq!(h.result(t), None);
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
-    assert!(h.paths().contains(&"c/late".to_string()));
+    assert!(h.paths().iter().any(|path| path == "c/late"));
     assert_eq!(fs.count_ops(FakeOp::ReadDir, "c"), 3);
 }
 
@@ -103,11 +103,11 @@ fn policy_invalidation_fences_in_flight_work_without_a_revision_change() {
     let inv = h.command(Command::InvalidatePolicy(vec![path("")]));
     h.complete_job(job.id);
     assert_eq!(h.stats().stale_results, 1);
-    assert!(!h.paths().contains(&"c/late".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "c/late"));
     h.run_until_idle();
     assert_eq!(h.result(inv), Some(Ok(())));
     assert_eq!(h.result(t), Some(Ok(())));
-    assert!(h.paths().contains(&"c/late".to_string()));
+    assert!(h.paths().iter().any(|path| path == "c/late"));
 }
 
 #[test]
@@ -241,7 +241,7 @@ fn replacement_during_delayed_child_listing_never_resurrects_old_subtree() {
     h.complete_job(root_job.id);
     assert!(h.cancelled().contains(&a_job.id));
     assert!(h.cancelled().contains(&ab_job.id));
-    assert!(!h.paths().contains(&"a/b".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "a/b"));
     h.run_until_idle();
     let new = h.entry("a").expect("replacement");
     assert_ne!(new.id, old_id);
@@ -295,5 +295,5 @@ fn fatal_completion_terminates_even_when_guards_are_stale() {
     h.complete_job_with(a_job.id, JobResult::Listing(SessionStep::failed(FsError::Fatal("device gone".into()))));
     assert!(h.stopped());
     assert!(matches!(h.events().last(), Some(UpdateEvent::Terminal { .. })));
-    assert!(h.paths().contains(&"a/b/f1".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/b/f1"));
 }

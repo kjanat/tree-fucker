@@ -35,10 +35,10 @@ jobs:
       - name: Install Rust
         shell: bash
         run: rustup toolchain install --no-self-update
-      - uses: kjanat/envctl@v0.7.2
+      - uses: kjanat/envctl@v0.9.1
       - uses: actions/setup-dotnet@v6
         if: startsWith(matrix.os, 'windows-')
-        with: { dotnet-version: "10.0.x" }
+        with: { dotnet-version: "11.0.x" }
       - name: Install Linux tracer
         if: startsWith(matrix.os, 'ubuntu-')
         run: |
@@ -66,7 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           for mode in local shared; do
-            dotnet target/windows-syscalls/bin/Release/net10.0/windows_syscalls.dll 5 \
+            dotnet target/windows-syscalls/bin/Release/net11.0/windows_syscalls.dll 5 \
               "${TRACE_FIXTURE}" --scenario contention --mode "${mode}" --workers 4 \
               --iterations 20 --runs 1 --warmups 0 \
               2>&1 | envctl redact > "target/benchmarks/syscalls-${mode}.log"
@@ -101,8 +101,8 @@ jobs:
       - name: Install Rust
         shell: bash
         run: rustup toolchain install --no-self-update
-      - uses: astral-sh/setup-uv@v10.3.3
-      - uses: kjanat/envctl@v0.7.2
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: kjanat/envctl@v0.9.1
       - name: Prepare macOS coordination storage
         if: startsWith(matrix.os, 'macos-')
         run: |
@@ -221,7 +221,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - uses: kjanat/envctl@v0.7.2
+      - uses: kjanat/envctl@v0.9.1
       - uses: actions/download-artifact@v8
         with: { name: windows-reboot-fixture, path: target/power }
       - name: Prepare guest storage
