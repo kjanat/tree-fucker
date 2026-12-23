@@ -32,7 +32,7 @@ jobs:
         id: release
         with:
           execution-id: ${{ inputs.beepboop_execution_id }}
-          operation: promote
+          operation: release
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.workflow_sha }}
