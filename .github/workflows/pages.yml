@@ -4,8 +4,10 @@ on:
   push:
     branches: [master]
     paths: [rfc/**, src/**, Cargo.*, .cargo/config.toml, .github/workflows/pages.yml]
+  pull_request:
+    paths: [rfc/**, .dprint.jsonc, package.json, bun.lock, .github/workflows/pages.yml]
   workflow_dispatch:
-permissions: { contents: read, pages: write, id-token: write }
+permissions: { contents: read }
 defaults: { run: { working-directory: rfc } }
 env:
   CARGO_TERM_COLOR: always
@@ -29,9 +31,12 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run site
       - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
         with: { path: rfc/_site }
 
   deploy:
+    if: github.event_name != 'pull_request'
+    permissions: { contents: read, pages: write, id-token: write }
     needs: build
     runs-on: ubuntu-slim
     concurrency: { group: pages-deploy, cancel-in-progress: false }

@@ -17,7 +17,7 @@ await Bun.$`rm -rf ${siteDir}`;
 await Bun.$`cp -R ${staticDir} ${siteDir}`;
 await Bun.write(`${siteDir}tree-fucker.txt`, Bun.file(rfcText));
 
-await Bun.$`cat < ${new Response(html)} | kprint fmt -c=${kprintConfig} --stdin index.html > ${Bun.file(`${siteDir}index.html`)}`;
+await Bun.$`cat < ${new Response(html)} | kprint fmt --config ${kprintConfig} --stdin index.html > ${Bun.file(`${siteDir}index.html`)}`;
 
 await Bun.$`bunx --bun svg-to-ico generate ${siteDir}favicon.svg --out-dir ${siteDir} --quiet`;
 
