@@ -29,11 +29,9 @@ include       = [
 [package.metadata.docs.rs]
 all-features = true
 
-[workspace]
-[workspace.lints]
-clippy  = {}
-rust    = {}
-rustdoc = { all = "deny" }
+[features]
+notify = ["dep:notify"]
+tokio  = ["dep:tokio"]
 
 [[example]]
 name              = "tree"
@@ -85,29 +83,34 @@ libc   = "0.2.189"
 rustix = { version = "1.1.4", features = ["fs", "process", "time"] }
 
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.61.2", features = [
-  "Wdk_Foundation",
-  "Wdk_Storage_FileSystem",
-  "Wdk_System_SystemInformation",
-  "Wdk_System_SystemServices",
-  "Win32_Foundation",
-  "Win32_Security",
-  "Win32_Security_Authorization",
-  "Win32_Storage_FileSystem",
-  "Win32_System_Com",
-  "Win32_System_Diagnostics_Debug",
-  "Win32_System_IO",
-  "Win32_System_Ioctl",
-  "Win32_System_Kernel",
-  "Win32_System_Performance",
-  "Win32_System_SystemServices",
-  "Win32_System_Threading",
-  "Win32_UI_Shell"
-] }
-
-[features]
-notify = ["dep:notify"]
-tokio  = ["dep:tokio"]
+windows-sys = {
+  version  = "0.61.2",
+  features = [
+    "Wdk_Foundation",
+    "Wdk_Storage_FileSystem",
+    "Wdk_System_SystemInformation",
+    "Wdk_System_SystemServices",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_Kernel",
+    "Win32_System_Performance",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_UI_Shell"
+  ]
+}
 
 [lints]
 workspace = true
+
+[workspace]
+[workspace.lints]
+clippy  = {}
+rust    = {}
+rustdoc = { all = "deny" }

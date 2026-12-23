@@ -109,7 +109,7 @@ fn a_domain_reporting_unknown_kinds_resolves_them_in_the_session_and_charges_the
     );
     assert_eq!(h.entry("a/b").map(|e| e.kind()), Some(EntryKind::Directory));
     assert_eq!(h.entry("a/f2").map(|e| e.kind()), Some(EntryKind::File));
-    assert!(h.paths().contains(&"a/b/f1".to_string()), "the resolved directory was traversed");
+    assert!(h.paths().iter().any(|path| path == "a/b/f1"), "the resolved directory was traversed");
 
     let stats = h.stats();
     assert!(
@@ -141,11 +141,11 @@ fn a_listing_with_an_unresolved_child_commits_nothing() {
     h.run_round();
 
     assert!(
-        !h.paths().contains(&"a/late".to_string()),
+        !h.paths().iter().any(|path| path == "a/late"),
         "RFC 10.1: an unresolved child must not be committed on a guess"
     );
     assert!(
-        h.paths().contains(&"a/f2".to_string()),
+        h.paths().iter().any(|path| path == "a/f2"),
         "RFC 10.1: a listing containing an unresolved child must not be used to prove that a name is absent"
     );
     assert_eq!(h.paths(), before, "RFC 10.1: a listing with an unresolved child commits nothing");
@@ -171,8 +171,8 @@ fn a_listing_with_an_unresolved_child_commits_nothing() {
     fs.clear_failures();
     h.run_round();
     h.run_until_idle();
-    assert!(h.paths().contains(&"a/late".to_string()), "RFC 10.1: resolution is not a failure threshold");
-    assert!(!h.paths().contains(&"a/f2".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/late"), "RFC 10.1: resolution is not a failure threshold");
+    assert!(!h.paths().iter().any(|path| path == "a/f2"));
 }
 
 #[test]
@@ -365,7 +365,7 @@ fn a_listing_rejected_for_an_unresolved_child_reports_a_typed_error_and_no_files
     h.run_round();
     h.run_until_idle();
     assert!(
-        h.paths().contains(&"a/late".to_string()),
+        h.paths().iter().any(|path| path == "a/late"),
         "RFC 10.1: unknown-kind resolution is not a failure threshold, so the retry must converge"
     );
 }
@@ -609,7 +609,7 @@ fn a_permission_denied_directory_retries_once_per_baseline_round_and_not_between
     fs.fail("a", FakeOp::ReadDir, FailureMode::Always(FsError::PermissionDenied));
     h.run_round();
     assert!(h.health().reconciliation.degraded_paths.contains(&path("a")), "RFC 13.3: the path is degraded");
-    assert!(h.paths().contains(&"a/b/f1".to_string()), "RFC 13.3: the last known representation is retained");
+    assert!(h.paths().iter().any(|path| path == "a/b/f1"), "RFC 13.3: the last known representation is retained");
     let before = fs.count_ops(FakeOp::ReadDir, "a");
     h.advance(Duration::from_secs(30));
     assert_eq!(
@@ -621,7 +621,7 @@ fn a_permission_denied_directory_retries_once_per_baseline_round_and_not_between
     assert_eq!(fs.count_ops(FakeOp::ReadDir, "a"), before + 1, "RFC 13.1: exactly one attempt per round");
     h.run_round();
     assert_eq!(fs.count_ops(FakeOp::ReadDir, "a"), before + 2, "RFC 13.1: exactly one attempt per round");
-    assert!(h.paths().contains(&"a/b/f1".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/b/f1"));
 }
 
 #[test]
@@ -640,7 +640,7 @@ fn a_permanently_failing_directory_has_bounded_retry_admissions_over_an_hour() {
         "RFC 13.1 and 15.1 item 6: exponential backoff, the failure surcharge and one attempt per round bound a \
          permanently failing target; it was attempted {attempts} times in an hour"
     );
-    assert!(h.paths().contains(&"a/b/f1".to_string()), "RFC 13.1: the snapshot is retained through every failure");
+    assert!(h.paths().iter().any(|path| path == "a/b/f1"), "RFC 13.1: the snapshot is retained through every failure");
 }
 
 const RFC16_MEDIA: DomainId = DomainId::new(11);
