@@ -34,7 +34,7 @@ jobs:
           sudo /sbin/mount_tmpfs -e -s 128m /var/run/tree-fucker
           sudo chmod 1777 /var/run/tree-fucker
       - if: matrix.os == 'ubuntu-26.04'
-        uses: kjanat/dprint-check@v3
+        uses: kjanat/kprint-check@v4
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all-features --no-fail-fast
       - name: Repeat the parallel macOS suite
