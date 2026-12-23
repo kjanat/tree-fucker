@@ -78,6 +78,18 @@ async fn main() -> tree_fucker::Result<()> {
 
 `TreeHandle` also exposes explicit `refresh`, `load`, `unload`, `invalidate_policy`, `set_priority`, and `shutdown` operations.
 
+### Native watcher hints
+
+Enable the optional `notify` Cargo feature and use this filesystem in the quick start.
+
+```rust
+let filesystem = Arc::new(StdFileSystem::new().with_native_watcher());
+```
+
+The first registration starts a native backend for that tree. Linux uses inotify, macOS uses FSEvents, and Windows uses ReadDirectoryChangesW. On BSD systems, `notify` selects inotify or kqueue. Per-directory backends share one watcher across the tree's registrations. On platforms where `notify` would fall back to polling, the tree uses its existing reconciliation schedule alone. `StdFileSystem::new()` keeps its default behavior even when another dependency enables the feature.
+
+Consume the same `UpdateStream` as before. Hints schedule reads and a delta appears when the represented snapshot changes. To observe edits to existing files, request the metadata you care about, such as `config.metadata_fields.modified = true` and `config.metadata_fields.size = true`. One-shot scans never register watches.
+
 ### One-shot scans
 
 A consumer that walks a tree once, such as a query tool, opens a `Scan`. A `Scan` is a synchronous iterator with no runtime, snapshot, watcher, or reconciliation. Every operation goes through the process-wide governor and draws on the foreground allowance. Cargo also builds the example below as [`examples/scan.rs`](examples/scan.rs).
@@ -120,7 +132,7 @@ Clones share the worker limit. The pool creates workers lazily and reuses them a
 
 The worker pool applies to `ListingSession::resume`. Bootstrap, domain resolution, session construction, and enrichment run inline, so the pool gives no progress guarantee past a blocked call in those operations. The default scan runs entirely inline. Bounded listings reserve `max(1, in_flight_listing_bytes / maximum_in_flight)` bytes each, capped by the host accounted-memory ceiling minus this scan's retained buffers. That value is also the adapter's result-size ceiling. Inline listings respect the remaining per-scan allowance too. When the reservation fails, the scan reports a resource limit and stays within the host envelope. Completed-lease statistics exclude abandoned results, and the governor holds the authoritative physical occupancy and charges. Cancellation and stuck checks during worker waits run at intervals of at most 50 ms, subject to thread scheduling.
 
-The bundled `StdFileSystem` probes storage domains with platform-specific code on Linux, macOS, Windows, FreeBSD, illumos, and Solaris. Its watcher capability is currently `None`, so it converges through direct reconciliation. Custom `FileSystem` adapters can provide watcher events as low-latency hints. A backend that needs recursive repair sends `WatcherEvent::Rescan { path }`, and the core reconciles every loaded directory under the normal governor limits. `coverage_pending` and the dropped-hint statistics show event loss. Watcher health reports backend failure separately.
+The bundled `StdFileSystem` probes storage domains with platform-specific code on Linux, macOS, Windows, FreeBSD, illumos, and Solaris. Both the [native watcher](#native-watcher-hints) and custom `FileSystem` adapters can provide low-latency hints. A backend that needs recursive repair sends `WatcherEvent::Rescan { path }`, and the core reconciles every loaded directory under the normal governor limits. `coverage_pending` and the dropped-hint statistics show event loss. Watcher health reports backend failure separately.
 
 Protocol clients use the same `FileSystem` contract and can use `domain::DeclaredProbe` for established capabilities. Adapters own transports, credentials, and native ACL payloads. `Metadata::permissions` holds optional permission bits. Portable ACLs and effective-access checks are outside its scope.
 

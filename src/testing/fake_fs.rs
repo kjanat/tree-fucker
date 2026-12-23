@@ -1302,6 +1302,10 @@ impl FileSystem for FakeFileSystem {
         Ok(id)
     }
 
+    fn retire_watches(&self, sink: Arc<dyn WatcherSink>) {
+        lock(&self.inner).watches.retain(|_, watch| !Arc::ptr_eq(&watch.sink, &sink));
+    }
+
     fn unwatch(&self, watch: WatchId) {
         lock(&self.inner).watches.remove(&watch);
     }

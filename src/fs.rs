@@ -769,4 +769,9 @@ pub trait FileSystem: Send + Sync {
 
     /// `unwatch` releases the registration with the ID `watch`.
     fn unwatch(&self, watch: WatchId);
+
+    /// Retire any remaining backend state for one tree after its watch
+    /// workers drain. A failed authority can forbid dispatching `unwatch`.
+    /// This hook may drop owned resources but must not start filesystem work.
+    fn retire_watches(&self, _sink: Arc<dyn WatcherSink>) {}
 }

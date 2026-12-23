@@ -4,6 +4,18 @@
   "streams": {
     "main": {
       "versionScope": "one-for-stream",
+      "versionFiles": [
+        {
+          "path": "CHANGELOG.md",
+          "format": "keep-a-changelog"
+        },
+        {
+          "path": "README.md",
+          "format": "text",
+          "pattern": "^tree-fucker[ \\t]*=[ \\t]*\\{[ \\t]*version[ \\t]*=[ \\t]*\"(?<version>[0-9]+\\.[0-9]+)\"",
+          "template": "{major}.{minor}"
+        }
+      ],
       "packages": ["pkg:cargo/tree-fucker"],
       "release": {
         "publishWhen": "version-commit-pushed",

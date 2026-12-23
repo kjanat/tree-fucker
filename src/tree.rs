@@ -41,9 +41,22 @@ enum Message {
     GovernorChanged,
 }
 
-enum RunPhase {
-    Serving,
-    ReleasingWorkers,
+// Until the caller owns a handle, cancellation must still drive shutdown.
+// A registration may already be queued, running, or waiting in the inbox.
+struct Opening(Option<Actor>);
+
+impl Drop for Opening {
+    fn drop(&mut self) {
+        if let Some(mut actor) = self.0.take() {
+            let runtime = actor.runtime.clone();
+            runtime.spawn(Box::pin(async move {
+                if !actor.coordinator.is_stopped() {
+                    actor.handle(Input::Command { id: CommandId::new(0), command: Command::Shutdown });
+                }
+                actor.run().await;
+            }));
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -476,19 +489,15 @@ impl Actor {
     }
 
     async fn run(mut self) {
-        let mut phase = RunPhase::Serving;
-        while let Some(message) = self.rx.next().await {
+        while !self.coordinator.is_stopped()
+            || !self.registrations.is_empty()
+            || !self.releases.is_empty()
+            || !self.workers.is_empty()
+            || self.coordinator.has_pending_releases()
+        {
+            let Some(message) = self.rx.next().await else { break };
             if self.dispatch(message).is_some() {
-                phase = RunPhase::ReleasingWorkers;
                 self.close_stream_and_fail_pending();
-            }
-            if matches!(phase, RunPhase::ReleasingWorkers)
-                && self.registrations.is_empty()
-                && self.releases.is_empty()
-                && self.workers.is_empty()
-                && !self.coordinator.has_pending_releases()
-            {
-                break;
             }
         }
         self.rx.close();
@@ -496,6 +505,7 @@ impl Actor {
             let _ = self.dispatch(message);
         }
         self.close_stream_and_fail_pending();
+        self.fs.retire_watches(self.sink);
     }
 }
 
@@ -642,6 +652,8 @@ impl Tree {
             sessions: Arc::new(Mutex::new(HashMap::new())),
         };
         let _ = actor.execute(initial);
+        let mut opening = Opening(Some(actor));
+        let actor = opening.0.as_mut().expect("opening owns the actor");
         while actor.coordinator.open_gate().is_none() {
             let Some(message) = actor.rx.next().await else {
                 return Err(Error::Shutdown);
@@ -651,6 +663,7 @@ impl Tree {
         if let Some(Err(err)) = actor.coordinator.open_gate() {
             return Err(err);
         }
+        let actor = opening.0.take().expect("transfer the actor to the runtime");
         runtime.spawn(Box::pin(actor.run()));
         Ok((TreeHandle { shared }, UpdateStream { inner: stream }))
     }

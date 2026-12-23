@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.1.0
+## [Unreleased]
+
+### Added
+
+- Enable the `notify` feature and call `StdFileSystem::with_native_watcher()` to receive native filesystem hints. Live trees still reconcile missed changes.
+
+## [0.1.0] - 2026-11-04
 
 This initial release candidate provides synchronous, governed `Scan`
 traversal and persistent, reconciled `Tree` snapshots with optional Tokio
@@ -22,3 +28,6 @@ Publication requires a successful main CI run on the exact candidate SHA,
 including the native macOS repetitions and the package job. The package job
 packages the crate, performs both publication dry runs, and retains the `.crate`
 archive. The release automation still requires maintainer approval.
+
+[Unreleased]: https://github.com/kjanat/tree-fucker/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/kjanat/tree-fucker/releases/tag/v0.1.0

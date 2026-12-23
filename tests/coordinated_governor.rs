@@ -644,6 +644,7 @@ fn terminal_coordination_failure_does_not_retain_the_tree_actor_for_undispatchab
             inner.run_until_stalled();
         }
         assert_eq!(host.view(NOW).in_flight, 0);
+        assert_eq!(filesystem.watch_count(), 0, "terminal cleanup retires the sink without cleanup I/O");
         assert_eq!(
             Arc::strong_count(&filesystem),
             1,

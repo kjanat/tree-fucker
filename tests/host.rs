@@ -222,7 +222,7 @@ fn memory_pressure_reports_throttled_memory_with_no_resume_time() {
     let ceiling = probe.stats().snapshot_bytes + 1500;
     let host = HostConfig { accounted_memory_ceiling: ceiling, ..Default::default() };
     let mut h = scanned_under(fs.clone(), host, leased);
-    assert!(h.paths().contains(&"a/f".to_string()), "the scan completes under the memory ceiling");
+    assert!(h.paths().iter().any(|path| path == "a/f"), "the scan completes under the memory ceiling");
     for i in 0..100 {
         fs.add_silently(&format!("a/w{i}"), EntryKind::File);
     }
@@ -310,9 +310,9 @@ fn a_listing_over_the_in_flight_byte_ceiling_ends_the_session_resource_limited()
     let ceiling = child * 4;
     let host = HostConfig { in_flight_listing_bytes: ceiling, ..Default::default() };
     let h = scanned_under(fs.clone(), host, Config::default());
-    assert!(h.paths().contains(&"zzz/f".to_string()), "the narrow directories still list under the byte ceiling");
+    assert!(h.paths().iter().any(|path| path == "zzz/f"), "the narrow directories still list under the byte ceiling");
     assert!(
-        !h.paths().contains(&"aaa/f0".to_string()),
+        !h.paths().iter().any(|path| path == "aaa/f0"),
         "RFC 10.2 and 15.6: a session over its result-size ceiling commits nothing"
     );
     let events = h.stats().resource_limits;
@@ -450,7 +450,7 @@ fn a_listing_over_the_represented_entry_ceiling_is_rejected_in_full_and_reports_
         before,
         "RFC 20: a directory over the representation limit is degraded, not truncated"
     );
-    assert!(!h.paths().contains(&"a/extra".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "a/extra"));
     let events = h.stats().resource_limits;
     let event = events
         .iter()
@@ -835,9 +835,10 @@ fn a_stuck_domain_resolution_in_one_tree_never_freezes_the_shared_bootstrap_scop
         "RFC 13.5: a stuck domain resolution charged to the process-wide bootstrap scope quarantines nothing, so a \
          second tree under the same host governor still completes its scan"
     );
-    assert!(other.paths().contains(&"a/f".to_string()));
+    assert!(other.paths().iter().any(|path| path == "a/f"));
     assert!(
-        first.paths().contains(&"mnt/inner/deep".to_string()) || !first.paths().contains(&"mnt/inner".to_string()),
+        first.paths().iter().any(|path| path == "mnt/inner/deep")
+            || !first.paths().iter().any(|path| path == "mnt/inner"),
         "the first tree's healthy work continued around the stuck resolution"
     );
 }
