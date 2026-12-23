@@ -90,10 +90,10 @@ fn reconciliation_round_detects_changes_without_events_or_mtime() {
     fs.remove_silently("a/f2");
     fs.set_size_silently("a/b/f1", 99);
     assert_eq!(fs.mtime("a"), Some(mtime));
-    assert!(!h.paths().contains(&"a/new".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "a/new"));
     h.run_round();
-    assert!(h.paths().contains(&"a/new".to_string()));
-    assert!(!h.paths().contains(&"a/f2".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/new"));
+    assert!(!h.paths().iter().any(|path| path == "a/f2"));
     h.run_until_idle();
     assert_eq!(h.entry("a/b/f1").map(|e| e.metadata.size), Some(Some(99)));
     h.run_round();
@@ -109,7 +109,7 @@ fn watcher_hint_schedules_listing_before_round() {
     assert_eq!(fs.watch_count(), 1);
     fs.create_file("c/late", 1);
     h.run_until_idle();
-    assert!(h.paths().contains(&"c/late".to_string()));
+    assert!(h.paths().iter().any(|path| path == "c/late"));
     assert!(h.stats().last_round.is_none());
 }
 
@@ -123,11 +123,11 @@ fn dropped_watcher_events_are_repaired_by_reconciliation() {
     fs.create_file("c/d/x", 1);
     fs.remove("root.txt");
     h.run_until_idle();
-    assert!(!h.paths().contains(&"c/d".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "c/d"));
     h.run_round();
     h.run_until_idle();
-    assert!(h.paths().contains(&"c/d/x".to_string()));
-    assert!(!h.paths().contains(&"root.txt".to_string()));
+    assert!(h.paths().iter().any(|path| path == "c/d/x"));
+    assert!(!h.paths().iter().any(|path| path == "root.txt"));
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn refresh_target_resolution() {
     let t = h.command(Command::Refresh(vec![path("late")]));
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
-    assert!(h.paths().contains(&"late".to_string()));
+    assert!(h.paths().iter().any(|path| path == "late"));
     let t = h.command(Command::Refresh(vec![path("root.txt/child")]));
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Err(Error::NotDirectory)));
@@ -165,7 +165,7 @@ fn refresh_of_removed_entry_commits_removal() {
     let t = h.command(Command::Refresh(vec![path("a/f2")]));
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
-    assert!(!h.paths().contains(&"a/f2".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "a/f2"));
 }
 
 #[test]
@@ -214,7 +214,7 @@ fn permission_denied_marks_path_degraded_and_keeps_children() {
     fs.fail("a", FakeOp::ReadDir, FailureMode::Always(FsError::PermissionDenied));
     h.run_round();
     assert!(h.health().reconciliation.degraded_paths.contains(&path("a")));
-    assert!(h.paths().contains(&"a/b/f1".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/b/f1"));
     fs.clear_failures();
     h.run_round();
     assert!(h.health().reconciliation.degraded_paths.is_empty());
@@ -256,7 +256,7 @@ fn unload_cancels_in_flight_work_and_stale_results_never_commit() {
     assert_eq!(h.result(u), Some(Ok(())));
     assert!(h.cancelled().contains(&job.id));
     h.run_until_idle();
-    assert!(!h.paths().contains(&"a/late".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "a/late"));
     assert!(h.result(t).is_some());
 }
 
@@ -313,7 +313,7 @@ fn shutdown_keeps_a_started_worker_slot_held_until_the_worker_returns() {
     assert_eq!(h.stats().blocking_slots[0].path, path("a"));
     assert!(h.complete_outstanding_job(job.id));
     assert_eq!(h.stats().blocking_slots_held, 0);
-    assert!(!h.paths().contains(&"a/late".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "a/late"));
 }
 
 #[test]
@@ -349,14 +349,14 @@ fn invalid_child_name_rejects_the_whole_listing_and_degrades_the_round() {
     fs.create_file("a/f3", 30);
     let mut h = Harness::open_default(fs.clone(), Arc::new(LoadAll));
     h.run_until_idle();
-    assert!(h.paths().contains(&"a/f3".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/f3"));
     h.take_events();
     fs.remove_silently("a/f3");
     fs.inject_child("a", "..", EntryKind::File);
     h.run_round();
-    assert!(h.paths().contains(&"a/f3".to_string()));
-    assert!(h.paths().contains(&"a/b".to_string()));
-    assert!(h.paths().contains(&"a/f2".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/f3"));
+    assert!(h.paths().iter().any(|path| path == "a/b"));
+    assert!(h.paths().iter().any(|path| path == "a/f2"));
     let removals: Vec<&PathChange> = h
         .events()
         .iter()
@@ -389,7 +389,7 @@ fn invalid_child_name_rejects_the_whole_listing_and_degrades_the_round() {
     assert!(h.health().reconciliation.degraded_paths.is_empty());
     fs.clear_injected_children();
     h.run_round();
-    assert!(!h.paths().contains(&"a/f3".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "a/f3"));
     h.run_round();
     assert_eq!(h.health().reconciliation.last_round, Some(RoundResult::Successful));
 }
@@ -403,9 +403,9 @@ fn duplicate_child_name_is_skipped_and_reported_without_rejecting_the_listing() 
     fs.remove_silently("a/f2");
     fs.inject_child("a", "b", EntryKind::File);
     h.run_round();
-    assert!(!h.paths().contains(&"a/f2".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "a/f2"));
     assert_eq!(h.entry("a/b").map(|e| e.kind()), Some(EntryKind::Directory));
-    assert!(h.paths().contains(&"a/b/f1".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/b/f1"));
     let duplicate: Vec<&RecoverableError> = h
         .events()
         .iter()
@@ -465,7 +465,7 @@ fn kind_change_removes_descendants_and_reports_kind_change() {
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
     assert_eq!(h.entry("a/b").map(|e| e.kind()), Some(EntryKind::File));
-    assert!(!h.paths().contains(&"a/b/f1".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "a/b/f1"));
 }
 
 #[test]
@@ -518,7 +518,7 @@ fn lost_designated_worker_degrades_round_keeps_snapshot_and_retries_with_backoff
         Some(RoundResult::Degraded { unsatisfied: [path("a")].into_iter().collect() })
     );
     assert!(h.health().reconciliation.degraded_paths.is_empty());
-    assert!(h.paths().contains(&"a/b/f1".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/b/f1"));
     assert!(h.pending_jobs().is_empty());
     let before = fs.count_ops(FakeOp::ReadDir, "a");
     let due = h.timer().map(|(_, at)| at).expect("retry timer armed");
@@ -540,7 +540,7 @@ fn lost_worker_keeps_the_refresh_barrier_and_completes_it_on_retry() {
     assert_eq!(h.result(t), None);
     h.advance(Duration::from_secs(60));
     assert_eq!(h.result(t), Some(Ok(())));
-    assert!(h.paths().contains(&"c/late".to_string()));
+    assert!(h.paths().iter().any(|path| path == "c/late"));
 }
 
 #[test]
@@ -564,7 +564,7 @@ fn a_metadata_read_does_not_satisfy_a_refresh_that_still_needs_a_listing() {
     h.advance(Duration::from_secs(60));
     assert_eq!(h.result(t), Some(Ok(())));
     assert_eq!(h.entry("a").and_then(|e| e.load_state()), Some(LoadState::Loaded));
-    assert!(h.paths().contains(&"a/b".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/b"));
 }
 
 #[test]
@@ -585,7 +585,7 @@ fn a_lost_metadata_worker_keeps_the_stronger_listing_requirement() {
     h.advance(Duration::from_secs(60));
     assert_eq!(h.result(t), Some(Ok(())));
     assert_eq!(h.entry("a").and_then(|e| e.load_state()), Some(LoadState::Loaded));
-    assert!(h.paths().contains(&"a/b".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/b"));
 }
 
 #[test]
@@ -608,7 +608,7 @@ fn a_failed_metadata_read_keeps_the_refresh_barrier_and_the_listing_requirement(
     h.advance(Duration::from_secs(600));
     assert_eq!(h.result(t), Some(Ok(())));
     assert_eq!(h.entry("a").and_then(|e| e.load_state()), Some(LoadState::Loaded));
-    assert!(h.paths().contains(&"a/b".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/b"));
 }
 
 #[test]
@@ -626,7 +626,7 @@ fn a_failed_metadata_read_keeps_the_initial_scan_recovery_reason() {
     assert!(h.complete_job(metadata.id));
     h.advance(Duration::from_secs(600));
     assert_eq!(h.entry("a").and_then(|e| e.load_state()), Some(LoadState::Loaded));
-    assert!(h.paths().contains(&"a/b/f1".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/b/f1"));
     assert!(matches!(h.health().initial_scan, InitialScanState::Complete { .. }));
 }
 
@@ -653,7 +653,7 @@ fn retry_deadlines_stay_armed_through_merge_clearing_and_removal() {
     let t = h.command(Command::Refresh(vec![path("a")]));
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
-    assert!(!h.paths().contains(&"a".to_string()));
+    assert!(!h.paths().iter().any(|path| path == "a"));
     let remaining = h.timer().map(|(_, at)| at).expect("periodic timer armed");
     assert_eq!(
         remaining,
@@ -700,7 +700,7 @@ fn lost_root_probe_worker_schedules_another_probe() {
     assert!(h.lose_job(probe.id));
     assert!(!h.snapshot().is_empty() || h.pending_jobs().is_empty());
     h.advance(Duration::from_secs(600));
-    assert!(h.paths().contains(&".".to_string()));
+    assert!(h.paths().iter().any(|path| path == "."));
     assert!(matches!(h.health().root, tree_fucker::update::RootAvailability::Available { .. }));
 }
 
@@ -730,5 +730,5 @@ fn a_listing_rejected_for_an_unrepresentable_name_reports_a_typed_error_and_no_f
         "RFC 13.1: the core must not fabricate a filesystem error for an outcome it generated itself; it \
          published {causes:?}"
     );
-    assert!(h.paths().contains(&"a/f2".to_string()), "a rejected listing removed a child");
+    assert!(h.paths().iter().any(|path| path == "a/f2"), "a rejected listing removed a child");
 }

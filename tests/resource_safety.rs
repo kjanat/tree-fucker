@@ -512,7 +512,7 @@ fn a_job_delayed_past_a_newer_dispatch_for_its_target_is_discarded() {
         "RFC 11.4: the delayed result must be discarded once a newer dispatch for its target exists"
     );
     assert!(
-        !h.paths().contains(&"a/ghost".to_string()),
+        !h.paths().iter().any(|path| path == "a/ghost"),
         "RFC 11.4 and 17.5: a result delayed past a newer dispatch for its target committed"
     );
 
@@ -520,7 +520,7 @@ fn a_job_delayed_past_a_newer_dispatch_for_its_target_is_discarded() {
     h.run_jobs_until(target);
     assert_eq!(h.result(first), Some(Ok(())));
     assert_eq!(h.result(second), Some(Ok(())));
-    assert!(h.paths().contains(&"a/ghost".to_string()));
+    assert!(h.paths().iter().any(|path| path == "a/ghost"));
 }
 
 fn limited_tree() -> Arc<FakeFileSystem> {
@@ -544,14 +544,14 @@ fn a_listing_over_the_directory_limit_leaves_the_previous_children_intact() {
     let config = Config { entries_per_directory: 3, ..Default::default() };
     let mut h = Harness::open(fs.clone(), Arc::new(LoadAll), config).expect("open");
     h.run_until_idle();
-    assert!(h.paths().contains(&"big/f0".to_string()));
+    assert!(h.paths().iter().any(|path| path == "big/f0"));
     grow_beyond_limit(&fs);
     h.run_round();
     assert!(
-        h.paths().contains(&"big/f0".to_string()) && h.paths().contains(&"big/f1".to_string()),
+        h.paths().iter().any(|path| path == "big/f0") && h.paths().iter().any(|path| path == "big/f1"),
         "RFC 20 and 17.5: a listing over the entry ceiling must retain the previous children, not truncate them"
     );
-    assert!(!h.paths().contains(&"big/f2".to_string()), "a rejected listing published part of its result");
+    assert!(!h.paths().iter().any(|path| path == "big/f2"), "a rejected listing published part of its result");
     assert_eq!(
         h.health().reconciliation.last_round,
         Some(RoundResult::Degraded { unsatisfied: [path("big")].into_iter().collect() })
@@ -611,7 +611,7 @@ fn opening_with_a_higher_entry_limit_accepts_the_previously_rejected_listing() {
     low.run_until_idle();
     grow_beyond_limit(&fs);
     low.run_round();
-    assert!(!low.paths().contains(&"big/f4".to_string()));
+    assert!(!low.paths().iter().any(|path| path == "big/f4"));
 
     let mut raised =
         Harness::open(fs.clone(), Arc::new(LoadAll), Config { entries_per_directory: 8, ..Default::default() })
@@ -619,7 +619,7 @@ fn opening_with_a_higher_entry_limit_accepts_the_previously_rejected_listing() {
     raised.run_until_idle();
     raised.run_round();
     assert!(
-        raised.paths().contains(&"big/f4".to_string()),
+        raised.paths().iter().any(|path| path == "big/f4"),
         "RFC 9.2 and 13.1: a raised entry limit must let the retry accept the listing that was rejected"
     );
     assert_eq!(raised.health().reconciliation.last_round, Some(RoundResult::Successful));
@@ -819,7 +819,7 @@ fn a_domain_that_becomes_fast_again_converges_within_one_round() {
     fs.add_silently("media/inner/late", EntryKind::File);
     run_one_round(&mut h);
     assert!(
-        h.paths().contains(&"media/inner/late".to_string()),
+        h.paths().iter().any(|path| path == "media/inner/late"),
         "RFC 15.5 and 17.5: a domain that measures fast again must converge within one round"
     );
     assert_eq!(h.health().reconciliation.last_round, Some(RoundResult::Successful));
@@ -1000,13 +1000,13 @@ fn a_cancelled_listing_session_commits_nothing_and_retains_its_retry() {
         "RFC 10.2 and 11.5: a Complete session outcome is the only one that reaches the apply procedure, so a \
          Cancelled session commits nothing"
     );
-    assert!(!h.paths().contains(&"a/late".to_string()), "a cancelled session published part of its enumeration");
+    assert!(!h.paths().iter().any(|path| path == "a/late"), "a cancelled session published part of its enumeration");
     assert_eq!(h.stats().cancelled_sessions, 1);
 
     let target = h.now() + Duration::from_secs(600);
     h.run_jobs_until(target);
     assert!(
-        h.paths().contains(&"a/late".to_string()),
+        h.paths().iter().any(|path| path == "a/late"),
         "RFC 13.1 and 13.5: a cancelled read leaves its target queued again, so work never disappears silently"
     );
     assert_eq!(h.result(t), Some(Ok(())));
@@ -1094,7 +1094,7 @@ fn worker_loss_during_a_chunked_listing_leaves_the_previous_snapshot_and_schedul
     let target = h.now() + Duration::from_secs(600);
     h.run_jobs_until(target);
     assert!(
-        h.paths().contains(&"wide/late".to_string()),
+        h.paths().iter().any(|path| path == "wide/late"),
         "RFC 13.5: a lost worker must return its read target to schedulable state, so work never disappears silently"
     );
     assert_eq!(h.result(t), Some(Ok(())));
@@ -1562,14 +1562,14 @@ fn convergence_resumes_when_capacity_returns() {
         }
     };
     assert!(
-        !h.paths().contains(&"media/inner/late".to_string()),
+        !h.paths().iter().any(|path| path == "media/inner/late"),
         "the silent addition converged before the domain was throttled, so the test never observed a throttle"
     );
 
     h.run_jobs_until(resume + Duration::from_secs(120));
     run_one_round(&mut h);
     assert!(
-        h.paths().contains(&"media/inner/late".to_string()),
+        h.paths().iter().any(|path| path == "media/inner/late"),
         "RFC 5.2 and 17.5: convergence must resume once the buckets refill; the tree is at {:?} against a \
          reported resume of {resume:?} and reports {:?}",
         h.now(),
@@ -1928,12 +1928,12 @@ fn a_retry_during_throttling_keeps_its_record_and_is_admitted_once_capacity_retu
     fs.add_silently("flaky/late", EntryKind::File);
     for _ in 0..40 {
         run_one_round(&mut h);
-        if h.paths().contains(&"flaky/late".to_string()) {
+        if h.paths().iter().any(|path| path == "flaky/late") {
             break;
         }
     }
     assert!(
-        h.paths().contains(&"flaky/late".to_string()),
+        h.paths().iter().any(|path| path == "flaky/late"),
         "RFC 5.2 and 17.5: a retry deferred by the governor is admitted once its buckets refill"
     );
     assert!(
@@ -1992,7 +1992,7 @@ fn a_resource_limit_reached_while_the_publication_guards_go_stale_publishes_noth
         "RFC 15.6: the path is reported degraded with a resource-limit cause"
     );
     assert!(
-        !h.paths().contains(&"aaa/f0".to_string()),
+        !h.paths().iter().any(|path| path == "aaa/f0"),
         "RFC 20: a directory over its limit is degraded, not truncated"
     );
 }
@@ -2014,12 +2014,12 @@ fn a_subtree_whose_domain_changes_in_place_under_load_charges_the_new_domain_and
 
     for _ in 0..40 {
         run_one_round(&mut h);
-        if h.paths().contains(&"moving/inner/late".to_string()) {
+        if h.paths().iter().any(|path| path == "moving/inner/late") {
             break;
         }
     }
     assert!(
-        h.paths().contains(&"moving/inner/late".to_string()),
+        h.paths().iter().any(|path| path == "moving/inner/late"),
         "RFC 5.2 and 17.5: a subtree whose domain changes in place under load still converges"
     );
     let media = domain_stat(&h, MEDIA);
@@ -2061,16 +2061,16 @@ fn cancellation_between_chunks_with_a_domain_change_commits_nothing_and_relists_
         "RFC 10.2 and 11.4: the interrupted session ended without carrying children"
     );
     assert_eq!(h.stats().version, version, "RFC 10.2: only a Complete outcome carries children, so nothing commits");
-    assert!(!h.paths().contains(&"aaa/f0".to_string()), "RFC 11.5: a cancelled session commits nothing");
+    assert!(!h.paths().iter().any(|path| path == "aaa/f0"), "RFC 11.5: a cancelled session commits nothing");
 
     for _ in 0..60 {
         run_one_round(&mut h);
-        if h.paths().contains(&"aaa/f0".to_string()) {
+        if h.paths().iter().any(|path| path == "aaa/f0") {
             break;
         }
     }
     assert!(
-        h.paths().contains(&"aaa/f0".to_string()),
+        h.paths().iter().any(|path| path == "aaa/f0"),
         "RFC 5.2 and 17.5: the cancelled listing is scheduled again and converges"
     );
     let media = domain_stat(&h, MEDIA);
@@ -2718,14 +2718,14 @@ fn a_watch_registration_that_never_returns_is_a_stuck_worker_that_quarantines_it
         Some(ResourceHealth::Throttled { cause: ThrottleCause::StuckWorker, resume: None }),
         "RFC 13.5: the stuck registration quarantines its domain"
     );
-    assert!(h.paths().contains(&"fast/f".to_string()), "the healthy domain was not listed: {:?}", h.paths());
-    assert!(!h.paths().contains(&"media/f".to_string()), "a listing ran behind a registration that never returned");
+    assert!(h.paths().iter().any(|path| path == "fast/f"), "the healthy domain was not listed: {:?}", h.paths());
+    assert!(!h.paths().iter().any(|path| path == "media/f"), "a listing ran behind a registration that never returned");
 
     h.auto_register = true;
     h.complete_registration(media_request, &media_path, media_recursive);
     h.run_until_idle();
     assert_eq!(domain_stat(&h, MEDIA).stuck, 0, "RFC 13.5: the quarantine lifts when the stuck call returns");
-    assert!(h.paths().contains(&"media/f".to_string()), "the domain never recovered: {:?}", h.paths());
+    assert!(h.paths().iter().any(|path| path == "media/f"), "the domain never recovered: {:?}", h.paths());
 }
 
 #[test]
@@ -3005,7 +3005,7 @@ fn registration_latency_is_recorded_apart_from_the_listing_it_precedes() {
     };
     let mut h = Harness::open_with_host(fs.clone(), Arc::new(LoadAll), host, Config::default()).expect("open");
     h.run_jobs_until(h.now() + Duration::from_secs(120));
-    assert!(h.paths().contains(&"a/f".to_string()), "the scan never completed: {:?}", h.paths());
+    assert!(h.paths().iter().any(|path| path == "a/f"), "the scan never completed: {:?}", h.paths());
     assert!(fs.count_ops(FakeOp::Watch, "a") >= 1, "no registration ran");
     let stat = h.stats().domains.into_iter().next().expect("the tree entered no domain");
     assert_eq!(
@@ -3248,7 +3248,7 @@ fn production_observability_locates_a_stuck_smb_domain_from_the_public_api() {
         domain_stat(&h, HOME).resource
     );
     assert!(
-        h.paths().contains(&"local/f".to_string()),
+        h.paths().iter().any(|path| path == "local/f"),
         "line 1031: local workspace reconciliation remains active while the SMB domain is stuck"
     );
     assert!(h.stats().listing_operations > 0, "line 1015: tree-level listing operations are observable");

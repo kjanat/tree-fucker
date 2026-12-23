@@ -89,7 +89,7 @@ fn exclude_never_reads_beneath_the_mount_point() {
         "RFC 14.3: under Exclude the mount point's descendants are never read"
     );
     assert!(
-        !h.paths().contains(&"mnt/inner".to_string()),
+        !h.paths().iter().any(|path| path == "mnt/inner"),
         "RFC 7.2 and 14.3: an Excluded directory has no represented descendants"
     );
     let t = h.command(Command::Load(path("mnt")));
@@ -113,7 +113,7 @@ fn a_load_on_demand_mount_point_is_unloaded_and_listed_after_load() {
     h.run_until_idle();
     assert_eq!(h.result(t), Some(Ok(())));
     assert!(
-        h.paths().contains(&"mnt/inner/deep".to_string()),
+        h.paths().iter().any(|path| path == "mnt/inner/deep"),
         "RFC 14.3: under LoadOnDemand the mount point's descendants are read after an explicit load; the tree \
          holds {:?}",
         h.paths()
@@ -142,7 +142,7 @@ fn a_local_root_never_traverses_a_remote_mount_beneath_it_by_default() {
          the root unless the consumer asks for it"
     );
     assert_eq!(h.entry("mnt").and_then(|e| e.load_state()), Some(LoadState::Unloaded));
-    assert!(h.paths().contains(&"local/f".to_string()), "the local subtree was traversed");
+    assert!(h.paths().iter().any(|path| path == "local/f"), "the local subtree was traversed");
 }
 
 #[test]
@@ -178,7 +178,7 @@ fn a_domain_not_reported_inline_is_resolved_by_a_separate_governed_operation() {
         h.stats().crossings.iter().any(|event| event.path == path("mnt")),
         "the separate resolution did not report the crossing it detected"
     );
-    assert!(h.paths().contains(&"mnt/inner/deep".to_string()), "Follow did not traverse the resolved domain");
+    assert!(h.paths().iter().any(|path| path == "mnt/inner/deep"), "Follow did not traverse the resolved domain");
 }
 
 #[test]
@@ -239,18 +239,18 @@ fn a_domain_resolution_that_never_returns_keeps_its_slot_while_other_domains_pro
          resolution retains its physical slot until its call returns; the tree holds {slots:?}"
     );
     assert!(
-        h.paths().contains(&"local/f".to_string()),
+        h.paths().iter().any(|path| path == "local/f"),
         "RFC 17.5: a stuck domain resolution must not stall the domains that are healthy; the tree holds {:?}",
         h.paths()
     );
     assert!(
-        h.paths().contains(&"mnt2/inner/deep".to_string()),
+        h.paths().iter().any(|path| path == "mnt2/inner/deep"),
         "RFC 10.3 and 13.5: the bootstrap scope is not quarantined by one stuck resolution, so a second mount \
          point resolves and lists while the first is stuck; the tree holds {:?}",
         h.paths()
     );
     assert!(
-        !h.paths().contains(&"mnt/inner".to_string()),
+        !h.paths().iter().any(|path| path == "mnt/inner"),
         "the mount point whose domain never resolved must not be traversed on a guess; the tree holds {:?}",
         h.paths()
     );
@@ -513,7 +513,7 @@ fn an_unmount_beneath_the_root_clears_the_crossing_and_the_mount_point_loads_aga
         "RFC 14.3: crossing policy applies to a domain crossing, so a directory that no longer belongs to \
          another domain is an ordinary directory again"
     );
-    assert!(h.paths().contains(&"mnt/inner/deep".to_string()));
+    assert!(h.paths().iter().any(|path| path == "mnt/inner/deep"));
 }
 
 #[test]
@@ -610,7 +610,7 @@ fn two_mounts_without_identity_are_two_storage_domains() {
         "RFC 13.5: one stuck worker quarantines its storage domain and no other; the tree reports {health:?}"
     );
     assert!(
-        h.paths().contains(&"far/inner/f".to_string()),
+        h.paths().iter().any(|path| path == "far/inner/f"),
         "the second unidentified mount stopped being read; the tree holds {:?}",
         h.paths()
     );
@@ -733,7 +733,7 @@ fn a_case_insensitive_child_domain_folds_only_its_own_names() {
 
     let paths = h.paths();
     assert!(
-        paths.contains(&"top/README.md".to_string()) && paths.contains(&"top/readme.md".to_string()),
+        paths.iter().any(|path| path == "top/README.md") && paths.iter().any(|path| path == "top/readme.md"),
         "RFC 10.3 and 14.1: a case-insensitive mount folds its own names and nothing else, so the case-sensitive \
          parent domain must keep both casings distinct; the tree holds {paths:?}"
     );
@@ -777,9 +777,9 @@ fn a_remount_that_changes_case_sensitivity_rekeys_the_subtree_without_losing_ent
 
     let before = h.paths();
     assert!(
-        before.contains(&"mnt/Inner/Leaf".to_string())
-            && before.contains(&"mnt/Alpha".to_string())
-            && before.contains(&"mnt/alpha/buried".to_string()),
+        before.iter().any(|path| path == "mnt/Inner/Leaf")
+            && before.iter().any(|path| path == "mnt/Alpha")
+            && before.iter().any(|path| path == "mnt/alpha/buried"),
         "the sensitive mount lost a casing it was configured to keep; it holds {before:?}"
     );
     assert_ne!(
@@ -804,7 +804,7 @@ fn a_remount_that_changes_case_sensitivity_rekeys_the_subtree_without_losing_ent
     );
     let after = h.paths();
     assert!(
-        after.contains(&"mnt/Inner/Leaf".to_string()),
+        after.iter().any(|path| path == "mnt/Inner/Leaf"),
         "the re-key dropped a descendant that did not collide; the tree holds {after:?}"
     );
     assert_eq!(
@@ -814,7 +814,7 @@ fn a_remount_that_changes_case_sensitivity_rekeys_the_subtree_without_losing_ent
          collision order decides by name before kind; the tree holds {after:?}"
     );
     assert!(
-        !after.contains(&"mnt/alpha/buried".to_string()),
+        !after.iter().any(|path| path == "mnt/alpha/buried"),
         "a descendant of the entry the collision dropped survived without its parent; the tree holds {after:?}"
     );
 
@@ -893,7 +893,7 @@ fn an_inconclusive_crossing_into_foreign_storage_is_not_traversed_by_default() {
         "RFC 16: the crossing decision taken on an inconclusive boundary must be observable; the tree recorded {:?}",
         h.stats().crossings
     );
-    assert!(h.paths().contains(&"local/f".to_string()), "the parent domain was traversed");
+    assert!(h.paths().iter().any(|path| path == "local/f"), "the parent domain was traversed");
 }
 
 #[test]
@@ -909,7 +909,7 @@ fn an_inconclusive_boundary_with_the_parents_capabilities_is_the_same_domain() {
          so no crossing decision applies to it"
     );
     assert!(
-        h.paths().contains(&"mnt/inner/deep".to_string()),
+        h.paths().iter().any(|path| path == "mnt/inner/deep"),
         "the subtree beneath an unproven, indistinguishable boundary was not traversed; the tree holds {:?}",
         h.paths()
     );

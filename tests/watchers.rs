@@ -136,7 +136,7 @@ fn a_domain_without_a_watcher_registers_nothing_and_is_covered_by_baseline_only(
     h.run_round();
     h.run_until_idle();
     assert!(
-        h.paths().contains(&"mnt/inner/late".to_string()),
+        h.paths().iter().any(|path| path == "mnt/inner/late"),
         "RFC 5.1 and 10.4: the directories of a domain without a watcher are covered by baseline reconciliation"
     );
 }
@@ -529,7 +529,7 @@ fn a_hint_delivered_during_an_in_flight_listing_discards_the_stale_result() {
     );
     assert_eq!(h.result(t), Some(Ok(())));
     assert!(
-        h.paths().contains(&"d0/late".to_string()),
+        h.paths().iter().any(|path| path == "d0/late"),
         "the re-listing after the hint observes the change; the tree holds {:?}",
         h.paths()
     );
@@ -631,7 +631,7 @@ fn an_overflow_storm_coalesces_and_the_overflow_itself_publishes_no_change() {
     h.run_round();
     h.run_until_idle();
     assert!(
-        h.paths().contains(&"d0/late".to_string()),
+        h.paths().iter().any(|path| path == "d0/late"),
         "RFC 11.6: the coalesced overflow schedules the reconciliation that recovers the missed change"
     );
 }
@@ -646,7 +646,7 @@ fn a_silent_write_under_a_domain_that_declares_no_external_writers_converges_by_
     fs.set_capabilities(REMOTE, declaring(watching(WatcherScope::PerDirectory, Answer::No)));
     let mut h = Harness::open(fs.clone(), Arc::new(LoadAll), follow()).expect("open");
     h.run_until_idle();
-    assert!(h.paths().contains(&"net/inner/f".to_string()));
+    assert!(h.paths().iter().any(|path| path == "net/inner/f"));
 
     fs.add_silently("net/inner/late", tree_fucker::EntryKind::File);
     for _ in 0..4 {
@@ -654,7 +654,7 @@ fn a_silent_write_under_a_domain_that_declares_no_external_writers_converges_by_
         h.run_until_idle();
     }
     assert!(
-        h.paths().contains(&"net/inner/late".to_string()),
+        h.paths().iter().any(|path| path == "net/inner/late"),
         "RFC 10.4 and line 973: a domain whose watcher cannot see external writers mutates without an event, and \
          periodic reconciliation still converges on the change; the tree holds {:?}",
         h.paths()
