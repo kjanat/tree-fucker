@@ -32,9 +32,36 @@ struct TreeWatcher {
     backend: Mutex<Backend>,
 }
 
-struct Backend {
-    watcher: RecommendedWatcher,
-    current: HashMap<PathBuf, WatchId>,
+struct Backend<W = RecommendedWatcher> {
+    watcher: W,
+    owners: HashMap<PathBuf, usize>,
+}
+
+impl<W: Watcher> Backend<W> {
+    fn register(&mut self, path: &Path, mode: RecursiveMode) -> Result<(), FsError> {
+        // Re-arm even an owned path: a replacement can name a different inode.
+        if let Err(error) = self.watcher.watch(path, mode) {
+            // kqueue can insert the descriptor before kernel registration
+            // fails. Rolling back a shared path would break its other owners.
+            if W::kind() == notify::WatcherKind::Kqueue && !self.owners.contains_key(path) {
+                let _ = self.watcher.unwatch(path);
+            }
+            return Err(registration_error(error));
+        }
+        *self.owners.entry(path.to_owned()).or_default() += 1;
+        Ok(())
+    }
+
+    fn release(&mut self, path: &Path) {
+        // Workers may finish in either order. Only the last release can
+        // remove the shared backend watch, even if the last worker was stale.
+        let Some(count) = self.owners.get_mut(path) else { return };
+        *count -= 1;
+        if *count == 0 {
+            self.owners.remove(path);
+            let _ = self.watcher.unwatch(path);
+        }
+    }
 }
 
 impl Registry {
@@ -60,7 +87,7 @@ impl Registry {
         let tree = Arc::new(TreeWatcher {
             root: root.to_owned(),
             sink,
-            backend: Mutex::new(Backend { watcher, current: HashMap::new() }),
+            backend: Mutex::new(Backend { watcher, owners: HashMap::new() }),
         });
         self.trees.push(Arc::downgrade(&tree));
         Ok(tree)
@@ -97,11 +124,7 @@ impl Watches {
             registry.next = registry.next.next();
             (tree, registry.next)
         };
-        {
-            let mut backend = tree.backend.lock().unwrap();
-            backend.watcher.watch(&full, mode).map_err(registration_error)?;
-            backend.current.insert(full.clone(), id);
-        }
+        tree.backend.lock().unwrap().register(&full, mode)?;
         self.registry.lock().unwrap().registrations.insert(id, (tree, full));
         Ok(id)
     }
@@ -109,13 +132,16 @@ impl Watches {
     pub(super) fn unwatch(&self, id: WatchId) {
         let registration = self.registry.lock().unwrap().registrations.remove(&id);
         let Some((tree, path)) = registration else { return };
-        let mut backend = tree.backend.lock().unwrap();
-        // Registration and release use separate workers. A delayed release
-        // must not remove a newer watch installed at the same path.
-        if backend.current.get(&path) == Some(&id) {
-            backend.current.remove(&path);
-            let _ = backend.watcher.unwatch(&path);
-        }
+        tree.backend.lock().unwrap().release(&path);
+    }
+
+    pub(super) fn retire(&self, sink: &Arc<dyn WatcherSink>) {
+        // Detach the whole backend without issuing unwatch calls. Keep it
+        // alive until after unlocking, since dropping it can stop a thread.
+        let mut registry = self.registry.lock().unwrap();
+        let retired: Vec<_> = registry.registrations.extract_if(|_, (tree, _)| Arc::ptr_eq(&tree.sink, sink)).collect();
+        drop(registry);
+        drop(retired);
     }
 }
 
@@ -214,6 +240,100 @@ mod tests {
             normalize(root, Err(error)),
             Some(WatcherEvent::Failed { path: Some(path), .. }) if path == RelativePath::parse("sub").unwrap()
         ));
+    }
+
+    #[derive(Default)]
+    struct PartialKqueue {
+        installed: bool,
+        fail: bool,
+    }
+
+    impl Watcher for PartialKqueue {
+        fn new<F: notify::EventHandler>(_: F, _: notify::Config) -> notify::Result<Self> {
+            Ok(Self::default())
+        }
+
+        fn kind() -> notify::WatcherKind {
+            notify::WatcherKind::Kqueue
+        }
+
+        fn watch(&mut self, _: &Path, _: RecursiveMode) -> notify::Result<()> {
+            self.installed = true;
+            if self.fail { Err(notify::Error::generic("registration failed")) } else { Ok(()) }
+        }
+
+        fn unwatch(&mut self, _: &Path) -> notify::Result<()> {
+            self.installed = false;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_partial_kqueue_failure_only_rolls_back_an_unowned_path() {
+        let mut backend = Backend { watcher: PartialKqueue::default(), owners: HashMap::new() };
+        let path = Path::new("child");
+        let mode = RecursiveMode::NonRecursive;
+        backend.watcher.fail = true;
+        assert!(backend.register(path, mode).is_err());
+        assert!(!backend.watcher.installed);
+        backend.watcher.fail = false;
+        backend.register(path, mode).unwrap();
+        backend.watcher.fail = true;
+        assert!(backend.register(path, mode).is_err());
+        assert!(backend.watcher.installed);
+        backend.release(path);
+        assert!(!backend.watcher.installed);
+    }
+
+    #[test]
+    fn a_late_registration_can_be_released_before_the_accepted_one() {
+        let fs = StdFileSystem::new().with_native_watcher();
+        let Some(watches) = &fs.watches else { return };
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let path = RelativePath::root();
+        let sink: Arc<dyn WatcherSink> = Arc::new(|_| {});
+        let accepted = fs.watch(&root, &path, false, sink.clone()).unwrap();
+        let late = fs.watch(&root, &path, false, sink.clone()).unwrap();
+        fs.unwatch(late);
+        let independent = fs.watch(&root, &path, false, Arc::new(|_| {})).unwrap();
+        let tree = watches.registry.lock().unwrap().registrations[&accepted].0.clone();
+        assert_eq!(tree.backend.lock().unwrap().owners.get(&root), Some(&1));
+        let weak = Arc::downgrade(&tree);
+        drop(tree);
+        fs.retire_watches(sink);
+        assert!(weak.upgrade().is_none());
+        assert!(watches.registry.lock().unwrap().registrations.contains_key(&independent));
+        fs.unwatch(independent);
+    }
+
+    #[test]
+    fn shutdown_retires_the_native_backend_even_if_the_release_worker_is_discarded() {
+        use crate::testing::{BlockingMode, DeterministicRuntime};
+        use crate::{Config, HostGovernor, LoadAll, Tree};
+
+        let fs = Arc::new(StdFileSystem::new().with_native_watcher());
+        let Some(watches) = &fs.watches else { return };
+        let temp = tempfile::tempdir().unwrap();
+        let runtime = Arc::new(DeterministicRuntime::new());
+        let (tree, _updates) = runtime
+            .block_on(Tree::open_outside_host_governor(
+                fs.clone(),
+                temp.path().to_owned(),
+                Arc::new(LoadAll),
+                Config::default(),
+                runtime.clone(),
+                HostGovernor::independent(&Default::default()),
+            ))
+            .unwrap();
+        runtime.block_on(tree.initial_scan_complete()).unwrap();
+        assert_eq!(watches.registry.lock().unwrap().registrations.len(), 1);
+        runtime.set_blocking_mode(BlockingMode::Discarded);
+        runtime.block_on(tree.shutdown()).unwrap();
+        runtime.run_until_stalled();
+        let registry = watches.registry.lock().unwrap();
+        assert!(registry.registrations.is_empty());
+        assert!(registry.trees.iter().all(|tree| tree.upgrade().is_none()));
     }
 
     #[test]

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Enable the `notify` feature and call `StdFileSystem::with_native_watcher()` to receive native filesystem hints. Live trees still reconcile missed changes.
+
 ## 0.1.0
 
 This initial release candidate provides synchronous, governed `Scan`

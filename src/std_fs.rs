@@ -359,6 +359,13 @@ impl FileSystem for StdFileSystem {
         Err(FsError::Unsupported("StdFileSystem has no watcher".into()))
     }
 
+    #[cfg(feature = "notify")]
+    fn retire_watches(&self, sink: Arc<dyn WatcherSink>) {
+        if let Some(watches) = &self.watches {
+            watches.retire(&sink);
+        }
+    }
+
     fn unwatch(&self, _watch: WatchId) {
         #[cfg(feature = "notify")]
         if let Some(watches) = &self.watches {

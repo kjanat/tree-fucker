@@ -373,6 +373,42 @@ fn open_fails_when_the_runtime_drops_initial_blocking_work() {
 }
 
 #[test]
+fn cancelling_open_drains_a_pending_or_already_reported_root_watch() {
+    for reported in [false, true] {
+        let inner = Arc::new(DeterministicRuntime::new());
+        let runtime = Arc::new(HoldingRuntime::new(inner.clone()));
+        let fs = Arc::new(FakeFileSystem::new(WatcherKind::Recursive));
+        let mut opening = Box::pin(open_tree(
+            fs.clone(),
+            fs.root().to_path_buf(),
+            Arc::new(LoadAll),
+            Config::default(),
+            runtime.clone(),
+        ));
+        // Finish canonicalization and the root metadata read, then hold
+        // the worker until just before or after the caller cancels.
+        for _ in 0..2 {
+            assert!(poll_once(opening.as_mut()).is_pending());
+            inner.run_until_stalled();
+        }
+        runtime.hold_next(1);
+        assert!(poll_once(opening.as_mut()).is_pending());
+        assert_eq!(runtime.held(), 1);
+        if reported {
+            runtime.release();
+            assert_eq!(fs.watch_count(), 1);
+        }
+        drop(opening);
+        inner.run_until_stalled();
+        runtime.release();
+        inner.run_until_stalled();
+        assert_eq!(fs.count_ops(FakeOp::Watch, ""), 1);
+        assert_eq!(fs.watch_count(), 0);
+        assert_eq!(Arc::strong_count(&fs), 1);
+    }
+}
+
+#[test]
 fn a_registration_dispatched_before_shutdown_releases_its_watch() {
     let runtime = Arc::new(DeterministicRuntime::new());
     let fs = Arc::new(FakeFileSystem::new(WatcherKind::NonRecursive));
